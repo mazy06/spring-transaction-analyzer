@@ -41,8 +41,15 @@ jobs:
         run: python desktop/package.py ${{ matrix.target }}
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.target }}
+          name: installer-${{ matrix.target }}
           path: installers/*
+          if-no-files-found: error
+          retention-days: 3
+      - name: Conserver les rendus clair et sombre du Java embarqué
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-${{ matrix.target }}
+          path: target/ui-check/*.png
           if-no-files-found: error
           retention-days: 3
   publish:
@@ -53,6 +60,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: installer-*
           path: release
           merge-multiple: true
       - name: Publier après validation des trois plateformes
@@ -65,5 +73,5 @@ jobs:
             test -s "$name"
           done
           sha256sum *.exe *.dmg > SHA256SUMS.txt
-          gh release create desktop-1.0.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
-            --title "Spring Transaction Analyzer · Bureau 1.0.0" --notes "Choisissez un dossier de projet et générez un rapport HTML. Java est intégré. Windows 64 bits et macOS (Apple Silicon ou Intel). Les applications ne sont pas signées par un certificat éditeur." *.exe *.dmg SHA256SUMS.txt
+          gh release create desktop-1.1.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Spring Transaction Analyzer · Bureau 1.1.0" --notes "Interface FlatLaf, thème clair ou sombre et polices embarquées Inter et JetBrains Mono. Choisissez un dossier de projet et générez un rapport HTML. Java est intégré. Windows 64 bits et macOS (Apple Silicon ou Intel). Les applications ne sont pas signées par un certificat éditeur." *.exe *.dmg SHA256SUMS.txt

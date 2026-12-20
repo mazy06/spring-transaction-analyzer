@@ -20,18 +20,11 @@ with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     jars = work/'input'
     jars.mkdir()
-    original = Path('target')/('spring-transaction-analyzer.jar')
     jar = jars/(slug+'.jar')
-    shutil.copyfile(original,jar)
-    shutil.copyfile('LICENSE',jars/'LICENSE.txt')
-    if Path('desktop/DesktopApp.java').is_file():
-        classes = work/'classes'
-        classes.mkdir()
-        run(jdk/'javac','--release','17','-encoding','UTF-8','-cp',jar,'-d',classes,'desktop/DesktopApp.java')
-        run(jdk/'jar','--update','--file',jar,'-C',classes,'.')
+    run(sys.executable, 'desktop/assemble.py', jars)
     icon = Path('.')/('desktop.ico' if windows else 'desktop.icns')
     run(jdk/'jpackage','--type','app-image','--name',name,'--vendor','Toufik Mazy',
-        '--app-version','1.0.0','--input',jars,'--main-jar',jar.name,'--main-class',main,
+        '--app-version','1.1.0','--input',jars,'--main-jar',jar.name,'--main-class',main,
         '--add-modules','java.se,jdk.unsupported,jdk.zipfs,jdk.crypto.ec,jdk.charsets,jdk.localedata,jdk.management',
         '--jlink-options','--strip-debug --no-man-pages --no-header-files',
         '--icon',icon,'--dest',work/'image')
@@ -41,9 +34,10 @@ with tempfile.TemporaryDirectory() as tmp:
     installed_jar = image/('app' if windows else 'Contents/app')/jar.name
     assert (image/(name+'.exe') if windows else image/'Contents/MacOS'/name).is_file()
     run(runtime,'-cp',installed_jar,main,'--help' if slug=='hql-sql-converter' else '--self-test',timeout=120)
+    run(runtime,'-Djava.awt.headless=true','-cp',installed_jar,main,'--check-ui',timeout=120)
     options = ['--win-menu','--win-shortcut','--win-per-user-install','--win-dir-chooser',
                '--win-upgrade-uuid',str(uuid.uuid5(uuid.NAMESPACE_URL,'https://mazytoufik.com/projets/'+slug))] if windows else []
-    run(jdk/'jpackage','--type',ext,'--name',name,'--app-version','1.0.0','--vendor','Toufik Mazy',
+    run(jdk/'jpackage','--type',ext,'--name',name,'--app-version','1.1.0','--vendor','Toufik Mazy',
         '--app-image',image,'--dest',work/'packages',*options)
     package, = (work/'packages').glob('*.'+ext)
     if windows:

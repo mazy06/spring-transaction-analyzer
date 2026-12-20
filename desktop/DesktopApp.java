@@ -7,7 +7,6 @@ import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.*;
-import javax.swing.border.EmptyBorder;
 
 public final class DesktopApp {
     private static final String TITLE = "Spring Transaction Analyzer";
@@ -21,7 +20,7 @@ public final class DesktopApp {
         case "tenant-leak-detector" -> "Choisissez la racine du projet qui contient vos entités et vos dépôts JPA.";
         default -> "Choisissez le projet Spring contenant vos services et vos méthodes transactionnelles.";
     };
-    private final JFrame window = new JFrame(TITLE);
+    private JFrame window;
     private final JTextField folder = new JTextField();
     private final JTextArea output = new JTextArea(9,65);
     private final JButton select = new JButton("Choisir un dossier…");
@@ -42,7 +41,7 @@ public final class DesktopApp {
             if (code > 1 || !Files.isRegularFile(destination) || Files.size(destination)==0)
                 throw new IOException(summary.isBlank() ? "Le moteur n’a pas pu générer le rapport." : summary);
             return (code==1 ? "Analyse terminée avec des points à vérifier." : "Analyse terminée.") +
-                   "\n\n"+summary+"\n\n"+destination;
+                   "\n\n"+summary;
         }
     }
 
@@ -70,7 +69,7 @@ public final class DesktopApp {
         final Path dest=file.toAbsolutePath();
         if (Files.exists(dest) && JOptionPane.showConfirmDialog(window,"Remplacer le fichier "+dest+" ?",
                 TITLE,JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION) return;
-        busy.setIndeterminate(true);
+        busy.setVisible(true); busy.setIndeterminate(true);
         select.setEnabled(false); run.setEnabled(false); open.setEnabled(false);
         output.setText("Analyse en cours…");
         new SwingWorker<String,Void>() {
@@ -90,41 +89,53 @@ public final class DesktopApp {
                     output.setText("Analyse interrompue\n\n"+problem.getMessage());
                 }
                 output.setCaretPosition(0);
-                busy.setIndeterminate(false); select.setEnabled(true); run.setEnabled(true);
+                busy.setIndeterminate(false); busy.setVisible(false); select.setEnabled(true); run.setEnabled(true);
             }
         }.execute();
     }
 
-    private void show() {
-        JPanel panel=new JPanel(new BorderLayout(0,16));
-        panel.setBorder(new EmptyBorder(24,26,22,26));
-        JPanel header=new JPanel(new GridLayout(0,1,0,6));
-        JLabel title=new JLabel(TITLE);
-        title.setFont(title.getFont().deriveFont(Font.BOLD,23f));
-        header.add(title); header.add(new JLabel(HELP));
-        JPanel row=new JPanel(new BorderLayout(10,0));
-        folder.setEditable(false);folder.setText("Aucun dossier sélectionné");
-        row.add(folder);row.add(select,BorderLayout.EAST);header.add(row);
-        panel.add(header,BorderLayout.NORTH);
-        output.setEditable(false); output.setLineWrap(true);output.setWrapStyleWord(true);
-        output.setBorder(new EmptyBorder(14,15,14,15));
-        output.setText("L’analyse s’effectue sur cet ordinateur. Votre code reste dans le dossier sélectionné.");
-        panel.add(new JScrollPane(output),BorderLayout.CENTER);
-        JPanel footer=new JPanel(new BorderLayout(8,10));
-        busy.setPreferredSize(new Dimension(100,5));footer.add(busy,BorderLayout.NORTH);
-        JPanel buttons=new JPanel(new FlowLayout(FlowLayout.RIGHT,6,0));
-        buttons.add(open);buttons.add(run);footer.add(buttons,BorderLayout.EAST);
-        panel.add(footer,BorderLayout.SOUTH);
-        select.addActionListener(e->choose());run.addActionListener(e->generate());
-        open.addActionListener(e->{try{Desktop.getDesktop().browse(report.toUri());}
-            catch(Exception ex){JOptionPane.showMessageDialog(window,"Ouvrez ce rapport dans votre navigateur :\n"+report);}});
-        open.setEnabled(false);run.setEnabled(false);
-        window.setContentPane(panel);window.getRootPane().setDefaultButton(run);
-        window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        window.pack();window.setMinimumSize(new Dimension(700,420));
-        window.setLocationRelativeTo(null);window.setVisible(true);
+    private JPanel content() {
+        folder.setEditable(false);
+        folder.putClientProperty("JTextField.placeholderText", "Dossier du projet");
+        folder.getAccessibleContext().setAccessibleName("Dossier du projet");
+        Look.primary(select, true);
+        select.setIcon(Look.Glyph.FOLDER);
+        JPanel header = Look.header(TITLE, folder, () -> Look.console(output), select);
+        Look.console(output);
+        output.setText("Sélectionnez un dossier puis lancez l’analyse pour obtenir le rapport HTML.");
+        output.getAccessibleContext().setAccessibleName("Résultats de l’analyse");
+        busy.setPreferredSize(new Dimension(100, 4));
+        busy.setBorderPainted(false);
+        busy.setVisible(false);
+        JPanel reportPane = Look.pane(Look.label("Résultats de l’analyse", "muted", Font.BOLD, 12),
+                Look.scroll(output), Look.copy(output));
+        JPanel body = new JPanel(new BorderLayout(0, 6));
+        body.add(reportPane);
+        body.add(busy, BorderLayout.SOUTH);
+        select.addActionListener(e -> choose());
+        run.addActionListener(e -> generate());
+        open.addActionListener(e -> {
+            try { Desktop.getDesktop().browse(report.toUri()); }
+            catch (Exception ex) { JOptionPane.showMessageDialog(window, "Ouvrez ce rapport dans votre navigateur :\n" + report); }
+        });
+        open.setEnabled(false);
+        run.setEnabled(false);
+        return Look.layout(header, HELP, Look.row(open, run), body,
+                Look.label("Analyse locale · Les fichiers du projet restent sur cet appareil.", "muted", Font.PLAIN, 12));
     }
 
+    private void show() {
+        window = new JFrame(TITLE);
+        JPanel panel = content();
+        run.addPropertyChangeListener("enabled", e -> {
+            if (run.isEnabled()) {
+                Look.primary(select, false);
+                Look.primary(run, true);
+                window.getRootPane().setDefaultButton(run);
+            }
+        });
+        Look.show(window, panel, select);
+    }
     public static void main(String[] args) throws Exception {
         if (args.length==1 && "--self-test".equals(args[0])) {
             Path example=Path.of("examples/boutique");
@@ -138,7 +149,19 @@ public final class DesktopApp {
             } finally { Files.deleteIfExists(report); }
             return;
         }
-        UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-        SwingUtilities.invokeLater(()->new DesktopApp().show());
+        if (args.length == 1 && "--check-ui".equals(args[0])) {
+            Look.check(root -> {
+                DesktopApp app = new DesktopApp();
+                JPanel panel = app.content();
+                root.setDefaultButton(app.select);
+                return panel;
+            });
+            return;
+        }
+        System.setProperty("apple.awt.application.name", TITLE);
+        SwingUtilities.invokeLater(() -> {
+            Look.install();
+            new DesktopApp().show();
+        });
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.github.mazy06</groupId>
+  <artifactId>spring-transaction-analyzer-desktop</artifactId>
+  <version>1.1.0</version>
+  <dependencies>
+    <dependency><groupId>com.formdev</groupId><artifactId>flatlaf</artifactId><version>3.7.2</version></dependency>
+    <dependency><groupId>com.formdev</groupId><artifactId>flatlaf-fonts-inter</artifactId><version>4.1</version></dependency>
+    <dependency><groupId>com.formdev</groupId><artifactId>flatlaf-fonts-jetbrains-mono</artifactId><version>2.304</version></dependency>
+  </dependencies>
+</project>
