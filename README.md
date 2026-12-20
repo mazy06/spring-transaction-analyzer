@@ -19,6 +19,8 @@
   <img src="docs/apercu-clair.png" alt="Vue d'ensemble : carte des transactions par classe, avec les problèmes en rouge" width="850">
 </picture>
 
+[Application de bureau](https://github.com/mazy06/spring-transaction-analyzer/releases/tag/desktop-1.0.0) · [Code signing policy](CODE_SIGNING.md)
+
 </div>
 
 ## Pourquoi

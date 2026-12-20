@@ -1,0 +1,117 @@
+name: Windows installer and SignPath
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signpath-windows-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'mazy06/spring-transaction-analyzer' && github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      artifact_id: ${{ steps.unsigned.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - run: mvn -B -q -DskipTests package
+      - run: npm install --prefix desktop --ignore-scripts --no-save --no-audit --no-fund @resvg/resvg-js@2.6.2
+      - run: node desktop/icons.cjs docs/icon.svg
+      - name: Tester le moteur embarqué et créer l’installateur
+        run: python desktop/package.py windows-x64
+      - name: Validate installer and test rejection of unsigned files
+        shell: pwsh
+        run: |
+          $exe = 'installers/spring-transaction-analyzer-windows-x64.exe'
+          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing $exe" }
+          $stream = [IO.File]::OpenRead((Resolve-Path $exe).Path)
+          try {
+            if ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90) { throw 'Invalid PE header' }
+          } finally { $stream.Dispose() }
+          try {
+            & .github/signpath/verify.ps1 -File $exe
+            throw 'Unexpected signature on unsigned input'
+          } catch {
+            if ($_.Exception.Message -ne 'Signature rejected: NotSigned') { throw }
+            Write-Host 'Unsigned installer correctly rejected by the verification step.'
+          }
+      - name: Staging only while Foundation approval is pending
+        if: vars.SIGNPATH_ORGANIZATION_ID == ''
+        shell: pwsh
+        run: |
+          'Windows installer tested. SignPath is not configured. Nothing was submitted or published.' >> $env:GITHUB_STEP_SUMMARY
+      - name: Stage the single Windows installer for SignPath
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        id: unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned-windows-${{ github.run_attempt }}
+          path: installers/spring-transaction-analyzer-windows-x64.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: package
+    if: vars.SIGNPATH_ORGANIZATION_ID != '' && github.repository == 'mazy06/spring-transaction-analyzer' && github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check signing configuration
+        shell: pwsh
+        env:
+          TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          ARTIFACT_ID: ${{ needs.package.outputs.artifact_id }}
+        run: |
+          if (!$env:TOKEN -or !$env:POLICY -or !$env:ARTIFACT_ID) { throw 'Incomplete SignPath settings or missing build artifact' }
+      - name: Submit for human approval and wait for SignPath
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'spring-transaction-analyzer' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.package.outputs.artifact_id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: '6300'
+          output-artifact-directory: ${{ runner.temp }}/signed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/signpath
+      - name: Require trusted Authenticode signature and timestamp
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP signed
+          if (@(Get-ChildItem -LiteralPath $dir -Force).Count -ne 1) { throw 'Unexpected SignPath output' }
+          & .github/signpath/verify.ps1 -File (Join-Path $dir 'spring-transaction-analyzer-windows-x64.exe')
+      - name: Keep the verified EXE for release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: ${{ runner.temp }}/signed/spring-transaction-analyzer-windows-x64.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
